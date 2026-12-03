@@ -1,66 +1,105 @@
-// Lightweight Web Audio API sound effects (no external audio files needed)
+// Soundtrack & slide transition audio controller
 class SoundEngine {
-  private ctx: AudioContext | null = null;
+  private audio: HTMLAudioElement | null = null;
+  private fadeTimer: number | null = null;
   public enabled = false;
+  private targetVolume = 0.55;
 
-  private ensureContext(): AudioContext | null {
+  private ensureAudio(): HTMLAudioElement | null {
     if (typeof window === "undefined") return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
+    if (!this.audio) {
+      const el = new Audio("/audio/theme.aac");
+      el.loop = true;
+      el.preload = "auto";
+      el.volume = 0;
+      this.audio = el;
+    }
+    return this.audio;
+  }
+
+  private fadeTo(target: number, durationMs = 700, onDone?: () => void) {
+    const audio = this.audio;
+    if (!audio || typeof window === "undefined") return;
+
+    if (this.fadeTimer !== null) {
+      window.clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+
+    const startVol = audio.volume;
+    const steps = 20;
+    const stepMs = Math.max(16, durationMs / steps);
+    let currentStep = 0;
+
+    this.fadeTimer = window.setInterval(() => {
+      currentStep += 1;
+      const ratio = Math.min(1, currentStep / steps);
+      audio.volume = Math.max(0, Math.min(1, startVol + (target - startVol) * ratio));
+      if (ratio >= 1) {
+        if (this.fadeTimer !== null) {
+          window.clearInterval(this.fadeTimer);
+          this.fadeTimer = null;
+        }
+        onDone?.();
       }
+    }, stepMs);
+  }
+
+  /** Call inside a click handler (e.g. Unwrap button) to unlock & start soundtrack */
+  public startMusic() {
+    const audio = this.ensureAudio();
+    if (!audio) return;
+    this.enabled = true;
+    audio.muted = false;
+    const playPromise = audio.play();
+    if (playPromise) {
+      playPromise
+        .then(() => {
+          this.fadeTo(this.targetVolume, 900);
+        })
+        .catch(() => {
+          // Browser blocked autoplay; user can unmute with top-right speaker icon
+          this.enabled = false;
+        });
     }
-    if (this.ctx?.state === "suspended") {
-      this.ctx.resume().catch(() => {});
-    }
-    return this.ctx;
+  }
+
+  public stopMusic() {
+    if (!this.audio) return;
+    this.enabled = false;
+    this.fadeTo(0, 450, () => {
+      if (this.audio) {
+        this.audio.pause();
+        this.audio.currentTime = 0;
+      }
+    });
   }
 
   public toggle(): boolean {
-    this.enabled = !this.enabled;
+    const audio = this.ensureAudio();
+    if (!audio) return false;
+
     if (this.enabled) {
-      this.playChime(523.25);
+      this.enabled = false;
+      this.fadeTo(0, 300, () => {
+        audio.pause();
+      });
+    } else {
+      this.enabled = true;
+      audio.muted = false;
+      audio
+        .play()
+        .then(() => this.fadeTo(this.targetVolume, 450))
+        .catch(() => {
+          this.enabled = false;
+        });
     }
     return this.enabled;
   }
 
-  public playSlideTransition(stepIndex: number) {
-    if (!this.enabled) return;
-    const notes = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
-    const freq = notes[stepIndex % notes.length];
-    this.playChime(freq);
-  }
-
-  public playChime(freq = 440) {
-    if (!this.enabled) return;
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.02, now + 0.35);
-
-    osc2.type = "triangle";
-    osc2.frequency.setValueAtTime(freq * 1.5, now);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.045, now + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
-
-    osc.connect(gain);
-    osc2.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.start(now);
-    osc2.start(now);
-    osc.stop(now + 0.48);
-    osc2.stop(now + 0.48);
+  public playSlideTransition(_stepIndex: number) {
+    // Keep the soundtrack clean without synthetic beeps over the song
+    void _stepIndex;
   }
 }
 

@@ -11,6 +11,7 @@ import {
   ArchetypeSlide,
   ClockSlide,
   GasPainSlide,
+  InflowsSlide,
   IntroSlide,
   ProtocolsSlide,
   PulseSlide,
@@ -39,6 +40,7 @@ const SLIDES: SlideConfig[] = [
   { id: "clock", backdrop: "clock", render: (d) => <ClockSlide data={d} /> },
   { id: "protocols", backdrop: "aurora", render: (d) => <ProtocolsSlide data={d} /> },
   { id: "tokens", backdrop: "tokens", render: (d) => <TokensSlide data={d} /> },
+  { id: "inflows", backdrop: "diagonal", render: (d) => <InflowsSlide data={d} /> },
   { id: "gaspain", backdrop: "crimson", render: (d) => <GasPainSlide data={d} /> },
   { id: "archetype", backdrop: "chemistry", render: (d) => <ArchetypeSlide data={d} /> },
   { id: "receipt", backdrop: "receipt", render: (d, onExit) => <ReceiptSlide data={d} onReplay={onExit} /> },
@@ -95,6 +97,17 @@ export function WrappedStory({ data, onExit }: WrappedStoryProps) {
     setSoundOn(enabled);
   };
 
+  const handleExit = useCallback(() => {
+    soundEngine.stopMusic();
+    onExit();
+  }, [onExit]);
+
+  // Sync speaker icon state if autoplay settled asynchronously
+  useEffect(() => {
+    const t = setTimeout(() => setSoundOn(soundEngine.enabled), 350);
+    return () => clearTimeout(t);
+  }, []);
+
   // Keyboard navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -105,12 +118,12 @@ export function WrappedStory({ data, onExit }: WrappedStoryProps) {
         e.preventDefault();
         goPrev();
       } else if (e.key === "Escape") {
-        onExit();
+        handleExit();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goNext, goPrev, onExit]);
+  }, [goNext, goPrev, handleExit]);
 
   // Mouse wheel navigation (debounced)
   const handleWheel = (e: React.WheelEvent) => {
@@ -159,7 +172,7 @@ export function WrappedStory({ data, onExit }: WrappedStoryProps) {
       <div className="pointer-events-none absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-4 pt-5">
         <button
           type="button"
-          onClick={index === 0 ? onExit : goPrev}
+          onClick={index === 0 ? handleExit : goPrev}
           aria-label={index === 0 ? "Back to home" : "Previous slide"}
           className="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/85 backdrop-blur-md transition hover:bg-white/20 active:scale-95 cursor-pointer"
         >
@@ -209,7 +222,7 @@ export function WrappedStory({ data, onExit }: WrappedStoryProps) {
           onDragEnd={handleDragEnd}
           className="absolute inset-0 z-20 touch-pan-y"
         >
-          {currentSlide.render(data, onExit)}
+          {currentSlide.render(data, handleExit)}
         </motion.div>
       </AnimatePresence>
 

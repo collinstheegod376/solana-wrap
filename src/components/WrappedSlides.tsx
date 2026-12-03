@@ -83,15 +83,6 @@ export function IntroSlide({ data }: SlideProps) {
 // SLIDE 2: NETWORK PULSE — Spinning globe + ticking counter (test.mp4 00:04-00:07)
 // ---------------------------------------------------------------------------
 export function PulseSlide({ data }: SlideProps) {
-  const [liveCount, setLiveCount] = useState(174_016_404);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setLiveCount((c) => c + Math.floor(Math.random() * 119 + 42));
-    }, 120);
-    return () => clearInterval(id);
-  }, []);
-
   const topPercent = Math.max(1, 100 - data.globalWalletRankPercentile);
 
   return (
@@ -102,7 +93,7 @@ export function PulseSlide({ data }: SlideProps) {
         transition={{ duration: 0.65, ease: EASE_SMOOTH }}
         className="font-display text-[32px] font-black tracking-tight text-[#a39df5] tabular-nums drop-shadow-[0_4px_24px_rgba(0,0,0,0.65)]"
       >
-        {liveCount.toLocaleString()}
+        <KineticNumber startValue={174_015_200} value={174_017_472} durationMs={1800} />
       </motion.div>
 
       <motion.p
@@ -564,7 +555,144 @@ export function TokensSlide({ data }: SlideProps) {
 }
 
 // ---------------------------------------------------------------------------
-// SLIDE 8: GAS & PAIN — Fees burned, failed txs, graveyard
+// SLIDE 8: INFLOWS — Total SOL, USDC & USDT received this year
+// ---------------------------------------------------------------------------
+export function InflowsSlide({ data }: SlideProps) {
+  const [beat, setBeat] = useState<1 | 2>(1);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBeat(2), 1750);
+    return () => clearTimeout(t);
+  }, []);
+
+  const inflows = [
+    {
+      symbol: "SOL",
+      label: "Solana Received",
+      amount: data.receivedSol,
+      decimals: 2,
+      prefix: "",
+      suffix: " SOL",
+      accent: "#b7ff5e",
+      badgeBg: "bg-[#b7ff5e]/15 text-[#b7ff5e] border-[#b7ff5e]/30",
+    },
+    {
+      symbol: "USDC",
+      label: "USD Coin Received",
+      amount: data.receivedUsdc,
+      decimals: 2,
+      prefix: "$",
+      suffix: "",
+      accent: "#60a5fa",
+      badgeBg: "bg-[#60a5fa]/15 text-[#93c5fd] border-[#60a5fa]/30",
+    },
+    {
+      symbol: "USDT",
+      label: "Tether Received",
+      amount: data.receivedUsdt,
+      decimals: 2,
+      prefix: "$",
+      suffix: "",
+      accent: "#34d399",
+      badgeBg: "bg-[#34d399]/15 text-[#6ee7b7] border-[#34d399]/30",
+    },
+  ];
+
+  const totalStables = data.receivedUsdc + data.receivedUsdt;
+
+  return (
+    <div className="relative flex h-full w-full flex-col items-center justify-center px-6 text-center">
+      <AnimatePresence mode="wait">
+        {beat === 1 ? (
+          <motion.div
+            key="inflows-b1"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -16 }}
+            transition={{ duration: 0.5, ease: EASE_SMOOTH }}
+          >
+            <h2 className="font-display text-[26px] leading-[1.18] font-extrabold text-[#b7ff5e]">
+              Let&apos;s talk inflows,
+              <br />
+              {data.xProfile.displayName}
+            </h2>
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.6 }}
+              className="mt-3 text-xs font-medium text-white/65"
+            >
+              Everything that landed in your wallet in {data.year}.
+            </motion.p>
+          </motion.div>
+        ) : (
+          <motion.div
+            key="inflows-b2"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.45 }}
+            className="w-full"
+          >
+            <p className="mb-5 font-display text-xs font-bold uppercase tracking-[0.18em] text-[#b7ff5e]">
+              Total Received in {data.year}
+            </p>
+
+            <div className="space-y-3">
+              {inflows.map((item, idx) => (
+                <motion.div
+                  key={item.symbol}
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.14, duration: 0.5, ease: EASE_SMOOTH }}
+                  className="flex items-center justify-between rounded-2xl border border-white/12 bg-black/45 px-4 py-4 backdrop-blur-md"
+                >
+                  <div className="flex items-center gap-3 text-left">
+                    <span
+                      className={`flex h-10 w-10 items-center justify-center rounded-xl border font-display text-[11px] font-black ${item.badgeBg}`}
+                    >
+                      {item.symbol}
+                    </span>
+                    <div>
+                      <p className="font-display text-sm font-extrabold text-white">{item.symbol}</p>
+                      <p className="text-[11px] text-white/50">{item.label}</p>
+                    </div>
+                  </div>
+                  <div
+                    className="font-display text-lg font-black tabular-nums"
+                    style={{ color: item.accent }}
+                  >
+                    <KineticNumber
+                      value={item.amount}
+                      decimals={item.decimals}
+                      prefix={item.prefix}
+                      suffix={item.suffix}
+                      durationMs={1500}
+                    />
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.85 }}
+              className="mt-5 text-xs text-white/55"
+            >
+              Combined stablecoins received:{" "}
+              <span className="font-semibold text-white">
+                ${totalStables.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </motion.p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SLIDE 9: GAS & PAIN — Fees burned, failed txs, graveyard
 // ---------------------------------------------------------------------------
 export function GasPainSlide({ data }: SlideProps) {
   return (

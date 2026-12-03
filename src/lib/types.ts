@@ -72,6 +72,11 @@ export interface WrappedData {
   solVolumeMoved: number;
   biggestTxSol: number;
 
+  // Slide 8: Inflows Received (SOL, USDC, USDT)
+  receivedSol: number;
+  receivedUsdc: number;
+  receivedUsdt: number;
+
   // Slide 8: Gas & Pain
   totalFeesSol: number;
   failedTransactions: number;

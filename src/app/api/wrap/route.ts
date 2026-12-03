@@ -6,9 +6,11 @@ import {
   resolveSolDomain,
   shortenAddress,
 } from "@/lib/helius";
-import { XProfile } from "@/lib/types";
+import { WrappedData, XProfile } from "@/lib/types";
 
 const BASE58_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const wrapCache = new Map<string, { data: WrappedData; expiresAt: number }>();
 
 export async function POST(req: NextRequest) {
   try {
@@ -58,7 +60,17 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const { transactions, isCapped } = await fetchHeliusYearTransactions(wallet, apiKey, year, 25);
+    const cacheKey = `${wallet}:${year}`;
+    const cached = wrapCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return NextResponse.json({
+        ...cached.data,
+        solDomain: solDomain || cached.data.solDomain,
+        xProfile,
+      });
+    }
+
+    const { transactions, isCapped } = await fetchHeliusYearTransactions(wallet, apiKey, year, 15);
 
     if (transactions.length === 0) {
       return NextResponse.json(
@@ -77,6 +89,8 @@ export async function POST(req: NextRequest) {
       isCapped,
       xProfile,
     });
+
+    wrapCache.set(cacheKey, { data: wrapped, expiresAt: Date.now() + CACHE_TTL_MS });
 
     return NextResponse.json(wrapped);
   } catch (err) {

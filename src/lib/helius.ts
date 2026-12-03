@@ -101,11 +101,37 @@ export async function resolveSolDomain(input: string): Promise<{ wallet: string;
   throw new Error(`Could not resolve ${domain}. Try pasting the full Solana address.`);
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchHeliusPageWithRetry(url: string, maxRetries = 3): Promise<Response> {
+  const backoffMs = [1200, 2500, 4500];
+  let lastRes: Response | null = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const res = await fetch(url, { cache: "no-store" });
+    if (res.ok) return res;
+
+    lastRes = res;
+    if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
+      const retryAfter = Number(res.headers.get("retry-after") || "0");
+      const waitMs = retryAfter > 0 ? retryAfter * 1000 : backoffMs[attempt] ?? 3000;
+      await sleep(waitMs);
+      continue;
+    }
+
+    return res;
+  }
+
+  return lastRes!;
+}
+
 export async function fetchHeliusYearTransactions(
   wallet: string,
   apiKey: string,
   year: number,
-  maxPages = 25
+  maxPages = 15
 ): Promise<{ transactions: HeliusTransaction[]; isCapped: boolean }> {
   const startOfYear = Math.floor(new Date(`${year}-01-01T00:00:00Z`).getTime() / 1000);
   const endOfYear = Math.floor(new Date(`${year + 1}-01-01T00:00:00Z`).getTime() / 1000);
@@ -115,6 +141,11 @@ export async function fetchHeliusYearTransactions(
   let isCapped = false;
 
   for (let page = 0; page < maxPages; page++) {
+    // Pace requests (~1.8 req/s) to stay comfortably under Helius free-tier limits
+    if (page > 0) {
+      await sleep(550);
+    }
+
     const url = new URL(`https://api.helius.xyz/v0/addresses/${wallet}/transactions`);
     url.searchParams.set("api-key", apiKey);
     url.searchParams.set("limit", "100");
@@ -122,8 +153,16 @@ export async function fetchHeliusYearTransactions(
       url.searchParams.set("before", beforeSignature);
     }
 
-    const res = await fetch(url.toString(), { cache: "no-store" });
+    const res = await fetchHeliusPageWithRetry(url.toString(), 3);
     if (!res.ok) {
+      // If we already gathered transactions on earlier pages, return what we have gracefully
+      if (res.status === 429 && collected.length > 0) {
+        isCapped = true;
+        break;
+      }
+      if (res.status === 429) {
+        throw new Error("Helius rate limit hit (429). Wait a few seconds and try again.");
+      }
       const text = await res.text().catch(() => "");
       throw new Error(`Helius API error (${res.status}): ${text.slice(0, 140)}`);
     }
@@ -262,6 +301,14 @@ export function aggregateHeliusData(params: {
   let failedFeesLamports = 0;
   let totalSolLamportsMoved = 0;
   let biggestTxLamports = 0;
+  let receivedSolLamports = 0;
+  let receivedWrappedSol = 0;
+  let receivedUsdc = 0;
+  let receivedUsdt = 0;
+
+  const WSOL_MINT = "So11111111111111111111111111111111111111112";
+  const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const USDT_MINT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
 
   for (const tx of sorted) {
     const ms = tx.timestamp * 1000;
@@ -297,14 +344,24 @@ export function aggregateHeliusData(params: {
           seenInTx.add(tt.mint);
           tokenCounts.set(tt.mint, (tokenCounts.get(tt.mint) ?? 0) + 1);
         }
+        const amt = typeof tt.tokenAmount === "number" ? Math.abs(tt.tokenAmount) : 0;
+        if (amt > 0 && tt.toUserAccount === wallet && tt.fromUserAccount !== wallet) {
+          if (tt.mint === USDC_MINT) receivedUsdc += amt;
+          else if (tt.mint === USDT_MINT) receivedUsdt += amt;
+          else if (tt.mint === WSOL_MINT) receivedWrappedSol += amt;
+        }
       }
     }
 
     if (Array.isArray(tx.nativeTransfers)) {
       let txSolLamports = 0;
       for (const nt of tx.nativeTransfers) {
+        const lamports = Math.abs(nt.amount ?? 0);
         if (nt.fromUserAccount === wallet || nt.toUserAccount === wallet) {
-          txSolLamports += Math.abs(nt.amount ?? 0);
+          txSolLamports += lamports;
+        }
+        if (nt.toUserAccount === wallet && nt.fromUserAccount !== wallet) {
+          receivedSolLamports += lamports;
         }
       }
       totalSolLamportsMoved += txSolLamports;
@@ -460,6 +517,9 @@ export function aggregateHeliusData(params: {
     topTokens,
     solVolumeMoved: Number((totalSolLamportsMoved / 1e9).toFixed(2)),
     biggestTxSol: Number((biggestTxLamports / 1e9).toFixed(2)),
+    receivedSol: Number((receivedSolLamports / 1e9 + receivedWrappedSol).toFixed(2)),
+    receivedUsdc: Number(receivedUsdc.toFixed(2)),
+    receivedUsdt: Number(receivedUsdt.toFixed(2)),
     totalFeesSol: Number((totalFeesLamports / 1e9).toFixed(4)),
     failedTransactions,
     failedFeesSol: Number((failedFeesLamports / 1e9).toFixed(4)),

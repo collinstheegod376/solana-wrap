@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Loader2, Sparkles, Wallet, AtSign } from "lucide-react";
 import { DEMO_PRESETS } from "@/lib/demo-data";
+import { soundEngine } from "@/lib/sound";
 import { WrappedData, XProfile } from "@/lib/types";
 import { ThermalBackdrop } from "./ThermalBackdrop";
 import { UserAvatar } from "./UserAvatar";
@@ -73,6 +74,7 @@ export function EntryScreen({ onComplete }: EntryScreenProps) {
 
     setLoading(true);
     setLoadingText("Pulling X profile & resolving wallet…");
+    soundEngine.startMusic();
 
     try {
       const resolvedX = await resolveXProfileIfNeeded();
@@ -104,6 +106,7 @@ export function EntryScreen({ onComplete }: EntryScreenProps) {
     setError(null);
     setLoading(true);
     setLoadingText("Preparing your Wrapped story…");
+    soundEngine.startMusic();
 
     try {
       const resolvedX = await resolveXProfileIfNeeded(presetXHandle);
